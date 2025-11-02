@@ -1,0 +1,90 @@
+---
+title: "Fixed Effects, Random Effects, and Mixed Effects Model Analysis"
+output: html_notebook
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(lme4)
+library(ggplot2)
+library(dplyr)
+library(openxlsx)
+```
+
+```{r}
+df = openxlsx::read.xlsx("./AM_Analysis in R.xlsx") %>% 
+  mutate(Lamb_ID = as.character(Lamb_ID),
+         Time = as.numeric(Time),
+         PA_Flow = as.numeric(PA_Flow))
+str(df)
+```
+
+```{r}
+df %>% 
+  filter(Time != -1) %>%
+  ggplot(aes(x = Time, y = PA_Flow, color = Lamb_ID)) +
+    geom_line() +
+    geom_point()+
+  facet_grid(~Group)
+```
+
+## Fixed Effects Model    
+
+We assume all effects are fixed, that is we assume the same impact of group and time among the subjects. The fixed effects model can be expressed as:   
+
+$PA_{flow} = \beta_0 + \beta_1. Group + \beta_2.Time + \beta_3(Group * Time) + \epsilon_{ij}$   
+
+Hypothesis:   
+$H_0 =$ The effect of Time on `PA_Flow` is the same across Groups. The treatment has no effect on `PA_flow`$\beta_1 = 0$ and $\beta_3 = 0$   
+$H_a =$ The effect of Time on `PA_Flow` differs across Groups. $\beta_1 \neq 0$ or $\beta_3 \neq 0$   
+  
+
+  
+```{r}
+lm_fit <- lm(PA_Flow ~ Group * Time, data = df)
+summary(lm_fit)
+```
+
+
+## Random Effects Model    
+
+Basically no effect due to grouping or timing. Everything behaves according to its own random variation. The random effects model can be expressed as:  
+
+$PA_{flow} = \beta_0 + b_{i} + \epsilon_{ij}$   
+
+where $u_i \sim N(0, \sigma_b^2)$ is the random intercept for subject i.
+
+
+```{r}
+library(lme4)
+re_fit <- lmer(PA_Flow ~ 1 + (1 | Lamb_ID), data = df)
+summary(re_fit)
+
+```
+
+
+
+## Mixed Effects Model   
+
+We assume both fixed effects and random effects exist. The mixed effects model can be expressed as:
+$PA_{flow} = \beta_0 + \beta_1. Group + \beta_2.Time + \beta_3(Group * Time) + b_{i} + \epsilon_{ij}$   
+
+where $b_i \sim N(0, \sigma_b^2)$ is the random intercept for subject i.   
+
+```{r}
+# Random intercept only
+m1 <- lmer(PA_Flow ~ Group * Time + (1 | Lamb_ID), data = df)
+
+# Random intercept + slope for Time
+m2 <- lmer(PA_Flow ~ Group * Time + (Time | Lamb_ID), data = df)
+
+# ‘||’ sets the covariance to zero between intercept and slope
+m2_zcp <- lmer(PA_Flow ~ Group*Time + (1 + Time || Lamb_ID), data = df)
+isSingular(m2_zcp)
+
+anova(m1, m2, m2_zcp)   # Compare if random slope improves fit
+
+```
+
+
+
